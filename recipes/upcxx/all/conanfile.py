@@ -56,6 +56,7 @@ class UpcxxRecipe(ConanFile):
         pmi=[True, False],
         launcher=["prterun", "srun"],
         hwloc=[True, False],
+        cuda=[True, False],
         network=["auto", *_conduits, "mpi"],
         threadmode=["seq", "par"],
     )
@@ -65,6 +66,7 @@ class UpcxxRecipe(ConanFile):
         pmi=True,
         launcher="prterun",
         hwloc=True,
+        cuda=False,
         network="auto",
         threadmode="seq",
     )
@@ -90,6 +92,7 @@ class UpcxxRecipe(ConanFile):
         if self.settings.os != "Linux":
             del self.options.ibv
             del self.options.ucx
+            del self.options.cuda
 
     def configure(self) -> None:
         if not self.options.pmi:
@@ -163,7 +166,6 @@ class UpcxxRecipe(ConanFile):
             f"--with-cxx={cxx}",
             "--without-cross",
             "--disable-plpa",
-            "--disable-cuda",
             "--disable-hip",
             "--disable-ze",
             f"--with-default-network={self._network}",
@@ -202,6 +204,17 @@ class UpcxxRecipe(ConanFile):
             ]
         else:
             args.append("--disable-pmi")
+
+        if self.options.get_safe("cuda"):
+            # UPC++ configure passes --enable-kind-cuda-uva on to GASNet-EX.
+            # It takes the nvcc on PATH unless NVCC names one,
+            # and asks nvcc for the CUDA include and link flags.
+            args.append("--enable-cuda")
+            nvcc = self._build_env("NVCC")
+            if nvcc:
+                args.append(f"--with-nvcc={nvcc}")
+        else:
+            args.append("--disable-cuda")
 
         if self.options.hwloc:
             args += [
@@ -505,7 +518,16 @@ class UpcxxRecipe(ConanFile):
         # The compiler adds its own runtime support library,
         # and the directory of it depends on the compiler that links.
         system_libs_to_skip = ("gcc",)
+        # The CUDA link flags that nvcc reports wrap the CUDA runtime libraries
+        # in a linker group.
+        # Conan puts linkflags and system_libs in different places
+        # on the link line, so the group would hold only the -L flags.
+        # The libraries keep the order nvcc gives them,
+        # and that order links without the group.
+        link_group = ("-Wl,--start-group", "-Wl,--end-group")
         for token in self._meta_variable(selection, "LIBS"):
+            if token in link_group:
+                continue
             if token.startswith("-L"):
                 folder = relative(token[2:])
                 if folder is not None:

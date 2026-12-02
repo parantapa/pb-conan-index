@@ -350,7 +350,24 @@ of every enabled conduit that has one.
 GASNet-EX resolves the launcher to its absolute path at build time.
 `PMIRUN_CMD` in the environment overrides it at run time.
 `hwloc`, on by default, enables hwloc support in GASNet-EX.
-CUDA, HIP, Level Zero and PLPA are always off.
+
+`cuda`, off by default, enables the CUDA memory kinds of UPC++,
+which give `upcxx::cuda_device` and `upcxx::copy` to and from GPU memory.
+It exists on Linux only.
+The CUDA toolkit comes from the build machine, not from conan.
+The build uses the `nvcc` on `PATH`,
+or the one that `NVCC` names,
+and asks it for the CUDA include and link flags.
+The package records these flags with the absolute paths of the toolkit,
+so a consumer needs the toolkit at the same path.
+GASNet-EX turns on GPUDirect RDMA by itself
+when the conduit and the system support it.
+The configure step links and runs a test program against the CUDA driver,
+so the build machine needs `libcuda.so.1`, not only the toolkit stub.
+It does not need a GPU.
+A consumer links the CUDA driver and runtime,
+and compiles with the same host compiler that built UPC++.
+HIP, Level Zero and PLPA are always off.
 
 `network` picks the default network of the `upcxx` compiler wrapper.
 It is also the network that conan reports to consumers.
